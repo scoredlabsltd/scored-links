@@ -47,3 +47,64 @@ test('Android App Links declares the Scored app association', () => {
     target.namespace === 'android_app' &&
     relation?.includes('delegate_permission/common.handle_all_urls')));
 });
+
+function openPilotFeedback(hash = '') {
+  const requests = [];
+  const storage = new Map();
+  const listeners = new Map();
+  const form = {
+    elements: Object.entries({
+      easeOfUse: '5', scoreboardReadability: '4', improvedPlayingExperience: 'yes',
+      useScoredAgain: 'yes', improvement: ''
+    }).map(([name, value]) => ({ name, value })),
+    reportValidity: () => true,
+    addEventListener: (type, listener) => listeners.set(type, listener)
+  };
+  const note = { textContent: '' };
+  const paragraph = { textContent: 'Your answers have been saved for this match. See you on court!' };
+  const thanks = {
+    hidden: true, focus() {},
+    querySelector: selector => selector === 'p' ? paragraph : null
+  };
+  const nodes = { form, '#match-note': note, '#thanks': thanks, '#survey': {}, '#submit': {}, '#error': {} };
+  let nextId = 1;
+  vm.runInNewContext(fs.readFileSync('pilot-feedback/feedback.js', 'utf8'), {
+    location: location('', hash),
+    document: { querySelector: selector => nodes[selector] },
+    localStorage: {
+      getItem: key => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value)
+    },
+    crypto: { randomUUID: () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}` },
+    FormData: class extends Map {
+      constructor(form) { super(form.elements.map(({ name, value }) => [name, value])); }
+    },
+    AbortController, setTimeout: () => 1, clearTimeout() {},
+    async fetch(url, options) {
+      requests.push(options);
+      return { ok: true, json: async () => ({ ok: true }) };
+    }
+  });
+  return { note, thanks, paragraph, requests, submit: () => listeners.get('submit')({ preventDefault() {} }) };
+}
+
+test('bare pilot feedback link submits once without a match and shows general thanks', async () => {
+  const page = openPilotFeedback();
+  assert.equal(page.note.textContent, 'Your answers won’t be linked to a match.');
+  assert.equal(page.requests.length, 0);
+  await page.submit();
+  assert.equal(page.requests.length, 1);
+  const [request] = page.requests;
+  assert.equal(request.method, 'POST');
+  const body = JSON.parse(request.body);
+  assert.equal(body.action, 'submit_feedback');
+  assert.equal(body.matchId, '');
+  assert.equal(page.thanks.hidden, false);
+  assert.equal(page.paragraph.textContent, 'Your answers have been saved. See you on court!');
+});
+
+test('malformed pilot feedback fragment prevents submission', async () => {
+  const page = openPilotFeedback('#invalid');
+  await page.submit();
+  assert.equal(page.requests.length, 0);
+});
