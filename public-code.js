@@ -29,7 +29,7 @@
     text('h1', value.kind === 'public-code' ? 'Open your Scored scoreboard' : 'Code unavailable');
     if (value.kind !== 'public-code') { text('p', 'Use the current customer QR or permanent code. Older eight-character codes have been retired.'); doc.body.appendChild(card); return; }
     var target = links(value.code);
-    text('p', value.code); text('p', 'Keep this page open. After installing Scored, return here and choose Open Scored.');
+    text('p', value.code); text('p', 'Keep this page open. After installing Scored, return here and choose Open Scored. If you close this page, reopen the original QR link to return here.');
     function button(label, href) { var a = text('a', label); a.className = 'button'; a.href = href; return a; }
     button('Open Scored', target.app); button('Install for iPhone', iosInstall); button('Install for Android', androidInstall);
     try { win.sessionStorage.setItem('scored.public-code.v1', value.code); } catch (_) { /* URL remains the recovery reference. */ }
