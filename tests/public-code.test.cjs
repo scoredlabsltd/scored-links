@@ -5,6 +5,36 @@ test('strict alphabet and purpose/duplicate/shadow parameters',()=>{for(const co
 test('legacy explicit token routes are never replaced by stored public code',()=>{const store={getItem:()=> 'ABCDEFGH'};assert.equal(api.entry(location('?t=synthetic-long-nonissued-token'),store),null);assert.equal(api.entry(location('?device=SCORED-56789A'),store),null);});
 test('cold page recovery preserves only public code without credentials',()=>{const data=new Map();const store={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};const body={children:[],appendChild(x){this.children.push(x);}};const doc={body,createElement(tag){return{tag,children:[],appendChild(x){this.children.push(x);}};}};api.landing({kind:'public-code',code:'ABCDEFGH'},{sessionStorage:store},doc,'https://apps.apple.com/us/app/scored-court/id6772306424','https://play.google.com/apps/testing/com.scoredlabs.scored');assert.equal(api.entry(location(),store).code,'ABCDEFGH');assert.equal(body.children[0].children.filter(x=>x.tag==='a').length,3);assert.equal(data.size,1);assert(!JSON.stringify(body).includes('token='));});
 test('storage denial still provides explicit install/open recovery links',()=>{const store={getItem(){throw Error('denied');}};assert.equal(api.entry(location(),store),null);assert.equal(api.entry(location('?customerCode=ABCDEFGH&purpose=public-code'),store).code,'ABCDEFGH');});
+test('denied session storage reads and writes preserve exact app and store destinations', () => {
+  const sessionStorage = {
+    getItem() { throw new Error('Session storage read denied'); },
+    setItem() { throw new Error('Session storage write denied'); }
+  };
+  const doc = {
+    createElement(tag) {
+      return {
+        tag,
+        children: [],
+        appendChild(child) { this.children.push(child); }
+      };
+    }
+  };
+  doc.body = doc.createElement('body');
+  const { iosInstallUrl, installUrl } = JSON.parse(fs.readFileSync('install-target.json', 'utf8'));
+
+  assert.equal(api.entry(location(), sessionStorage), null);
+  const entry = api.entry(location('?customerCode=ABCDEFGH&purpose=public-code'), sessionStorage);
+  api.landing(entry, { sessionStorage }, doc, iosInstallUrl, installUrl);
+
+  const links = doc.body.children[0].children
+    .filter(child => child.tag === 'a')
+    .map(({ textContent, href }) => [textContent, href]);
+  assert.deepEqual(links, [
+    ['Open Scored', 'scored://open?customerCode=ABCDEFGH&purpose=public-code'],
+    ['Install for iPhone', 'https://apps.apple.com/us/app/scored-court/id6772306424'],
+    ['Install for Android', 'https://play.google.com/apps/testing/com.scoredlabs.scored']
+  ]);
+});
 test('actual 404 handles every eight-character path without credential resolver',()=>{const source=fs.readFileSync('404.html','utf8').split('<script>')[1].split('</script>')[0];for(const code of ['ABCDEFGH','O0I1AAAA','12345678']){let target;vm.runInNewContext(source,{window:{location:{pathname:'/'+code,search:'',hash:'',replace:v=>target=v}}});assert(target.startsWith('/open.html?customerCode='));assert(!target.includes('resolve-token'));}let target;vm.runInNewContext(source,{window:{location:{pathname:'/ABCD23',search:'',hash:'',replace:v=>target=v}}});assert(target.endsWith('/resolve-token/ABCD23'));});
 test('existing deployment and association assets remain valid JSON',()=>{for(const path of ['install-target.json','.well-known/assetlinks.json','.well-known/apple-app-site-association']){JSON.parse(fs.readFileSync(path,'utf8'));}assert.equal(fs.readFileSync('CNAME','utf8').trim(),'links.scoredlabs.com');});
 
