@@ -108,3 +108,11 @@ test('malformed pilot feedback fragment prevents submission', async () => {
   await page.submit();
   assert.equal(page.requests.length, 0);
 });
+
+test('AASA hands only exact DEMOFDBCK variants to the browser',()=>{
+  const {paths}=JSON.parse(fs.readFileSync('.well-known/apple-app-site-association','utf8')).applinks.details[0];
+  assert.deepEqual(paths,['NOT /pilot-feedback/','NOT /pilot-feedback/*','NOT /DEMOFDBCK','NOT /demofdbck','*']);
+  const match=path=>paths.find(p=>p.replace(/^NOT /,'')===path||p==='*'||(p.endsWith('/*')&&path.startsWith(p.replace(/^NOT /,'').slice(0,-1))));
+  for(const path of ['/DEMOFDBCK','/demofdbck','/pilot-feedback/','/pilot-feedback/sub'])assert.match(match(path),/^NOT /);
+  for(const path of ['/DEMOFDBCKextra','/DEMOFDBCK/nested','/demoFDBCK','/ABCDEFGH','/open','/f/'])assert.equal(match(path),'*');
+});
